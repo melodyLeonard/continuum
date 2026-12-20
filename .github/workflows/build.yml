@@ -1,0 +1,63 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  tv:
+    name: TV app (Android)
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_B64: ${{ secrets.CONTINUUM_KEYSTORE_B64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Install NDK and CMake
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
+      - name: Release keystore (optional)
+        if: env.KEYSTORE_B64 != ''
+        run: echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks" && echo "CONTINUUM_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Build
+        working-directory: tv
+        env:
+          CONTINUUM_KEYSTORE_PASSWORD: ${{ secrets.CONTINUUM_KEYSTORE_PASSWORD }}
+          CONTINUUM_KEY_ALIAS: ${{ secrets.CONTINUUM_KEY_ALIAS }}
+          CONTINUUM_KEY_PASSWORD: ${{ secrets.CONTINUUM_KEY_PASSWORD }}
+          VERSION_NAME: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.0.0-dev' }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/continuum-tv.apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: continuum-tv, path: continuum-tv.apk }
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            continuum-tv.apk
+            install.sh
+          generate_release_notes: true
+
+  remote:
+    name: Remote app (iOS + macOS)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for iOS Simulator
+        run: xcodebuild -project remote/TVRemote.xcodeproj -target TVRemote -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build | tail -20
+      - name: Build for macOS
+        run: xcodebuild -project remote/TVRemote.xcodeproj -target TVRemote -sdk macosx CODE_SIGNING_ALLOWED=NO build | tail -20
+
+  installer:
+    name: Installer lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n install.sh && shellcheck -S warning install.sh

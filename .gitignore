@@ -1,0 +1,19 @@
+# Android
+tv/.gradle/
+tv/build/
+tv/app/build/
+tv/app/.cxx/
+tv/local.properties
+tv/.idea/
+*.jks
+*.keystore
+*.apk
+# Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+# secrets — never commit private keys or certificates
+*.p12
+*.pem
+.DS_Store

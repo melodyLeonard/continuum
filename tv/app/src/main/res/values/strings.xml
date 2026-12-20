@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="svc_desc">Sends the remote\'s Home button to the TV Home app instead of the Google TV launcher. It reads nothing on screen.</string>
+</resources>
