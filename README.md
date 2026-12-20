@@ -5,7 +5,7 @@
 Continuum turns any Android TV or Google TV into something that behaves like an Apple TV:
 
 - **AirPlay receiver.** Your TV appears in **Screen Mirroring** on your Mac, iPhone and iPad. You can mirror your screen, or use the TV as an **extended display** for your Mac, with sound.
-- **Apple TV–style home screen.** It shows a large preview of the selected app (trailers for Netflix, Prime Video, YouTube, Apple TV and Spotify), a frosted dock and an ambient screensaver.
+- **Apple TV–style home screen.** It shows a large preview of the selected app (trailers for Netflix, Prime Video, YouTube, Apple TV and Spotify), a frosted dock and a live 4K screensaver (rainy rooms, koi ponds, jellyfish, fireplaces…).
 - **A remote for iPhone and Mac.** It has a touch surface like Apple's Remote app, uses your phone's volume buttons and finds your TV automatically.
 - **Optional clean-up.** It can disable preinstalled apps you don't use. Every change can be undone.
 
@@ -47,6 +47,7 @@ install.sh --tv 192.168.1.40     # skip discovery
 install.sh --no-home             # install AirPlay only, keep the stock home screen
 install.sh --no-debloat          # don't offer to disable apps
 install.sh --apk my-build.apk    # install a local build
+install.sh --wallpapers ~/Videos/4k-loops   # copy your own 4K screensaver videos
 install.sh status
 ```
 
@@ -59,6 +60,7 @@ install.sh status
 | Sound while mirroring | ✅ |
 | Control the TV from iPhone / Mac (touch surface, volume buttons, keyboard on Mac) | ✅ |
 | Remote connects almost immediately when opened | ✅ |
+| Live 4K screensaver videos (starter set downloads automatically; add your own with `--wallpapers DIR`) | ✅ |
 | Cast from an Android phone | ✅ via Google Cast, which is built into Google TV |
 | "AirPlay video" from inside apps (QuickTime, Safari video, YouTube app), with the TV remote controlling playback | 🚧 in progress |
 | AirPlay music only (no video), ALAC | ⚠️ depends on the TV's audio decoders |

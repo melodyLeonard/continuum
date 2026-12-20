@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/melodyLeonard/continuum/main/install.sh | bash
 #
 # Options:
-#   install.sh [--tv IP] [--apk FILE] [--no-home] [--debloat|--no-debloat] [--yes]
+#   install.sh [--tv IP] [--apk FILE] [--wallpapers DIR] [--no-home] [--debloat|--no-debloat] [--yes]
 #   install.sh uninstall [--tv IP]      undo everything this script changed
 #   install.sh status    [--tv IP]
 #
@@ -72,12 +72,13 @@ ask() { # ask "question" default(y/n)
 }
 
 # ---------- args ----------
-CMD=install; TV=""; APK=""; SET_HOME=1; DEBLOAT=ask; YES=0
+CMD=install; TV=""; APK=""; WALLS=""; SET_HOME=1; DEBLOAT=ask; YES=0
 while [ $# -gt 0 ]; do
   case "$1" in
     install|uninstall|status) CMD="$1";;
     --tv) TV="$2"; shift;;
     --apk) APK="$2"; shift;;
+    --wallpapers) WALLS="$2"; shift;;
     --no-home) SET_HOME=0;;
     --debloat) DEBLOAT=yes;;
     --no-debloat) DEBLOAT=no;;
@@ -189,6 +190,14 @@ do_install() {
   record whitelisted $REMOTE_SVC
 
   step "Screensaver"
+  if [ -n "$WALLS" ]; then
+    local wd=/sdcard/Android/data/$PKG/files/wallpapers n=0
+    sh mkdir -p "$wd"
+    for v in "$WALLS"/*.mp4; do [ -e "$v" ] || continue; say "  copying $(basename "$v")"; a push "$v" "$wd/" >/dev/null && n=$((n+1)); done
+    say "Copied $n screensaver videos."
+  else
+    say "Screensaver videos download to the TV automatically over Wi-Fi (or pass --wallpapers DIR with your own 4K .mp4 files)."
+  fi
   [ -s "$STATE/screensaver" ] || sh settings get secure screensaver_components | tr -d '\r' > "$STATE/screensaver"
   sh settings put secure screensaver_components "$DREAM"
 
