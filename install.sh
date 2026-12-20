@@ -239,9 +239,9 @@ do_uninstall() {
   step "Restoring the TV"
   if [ -f "$STATE/disabled" ]; then
     while read -r p; do [ -n "$p" ] && sh pm enable "$p" >/dev/null 2>&1 || true; done < "$STATE/disabled"
-  else
-    for p in $STOCK_LAUNCHERS; do sh pm enable "$p" >/dev/null 2>&1 || true; done
   fi
+  # Always bring the stock home screen back, even if it was already disabled before Continuum was installed.
+  for p in $STOCK_LAUNCHERS; do installed "$p" && { sh pm enable "$p" >/dev/null 2>&1 || true; }; done
   sh cmd package set-home-activity com.google.android.apps.tv.launcherx/.home.HomeActivity >/dev/null 2>&1 || true
   if [ -s "$STATE/screensaver" ] && [ "$(cat "$STATE/screensaver")" != null ]; then
     sh settings put secure screensaver_components "$(cat "$STATE/screensaver")"
