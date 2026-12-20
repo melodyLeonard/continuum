@@ -196,7 +196,7 @@ do_install() {
     for v in "$WALLS"/*.mp4; do [ -e "$v" ] || continue; say "  copying $(basename "$v")"; a push "$v" "$wd/" >/dev/null && n=$((n+1)); done
     say "Copied $n screensaver videos."
   else
-    say "Screensaver videos download to the TV automatically over Wi-Fi (or pass --wallpapers DIR with your own 4K .mp4 files)."
+    say "The 4K screensaver videos download to the TV by themselves over Wi-Fi in the next few minutes (or pass --wallpapers DIR with your own 4K .mp4 files)."
   fi
   [ -s "$STATE/screensaver" ] || sh settings get secure screensaver_components | tr -d '\r' > "$STATE/screensaver"
   sh settings put secure screensaver_components "$DREAM"

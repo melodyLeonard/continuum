@@ -18,20 +18,20 @@ import java.net.URL
 object Wallpapers {
     private const val CDN = "https://cdn.pixabay.com/video/"
 
-    /** Starter set: name to Pixabay CDN path. */
+    /** Starter set (all 3840×2160 originals): name to Pixabay CDN path. */
     val starter = listOf(
-        "Rainy night, anime room" to "2025/10/15/310025_large.mp4",
-        "Cabin fireplace in the rain" to "2025/12/30/324976_large.mp4",
-        "Lo-fi cat asleep" to "2025/10/27/312345_large.mp4",
-        "Koi pond" to "2024/10/27/238415_large.mp4",
-        "Coral reef aquarium" to "2023/03/21/155546-810170148_large.mp4",
-        "Chameleon close-up" to "2024/09/24/233037_large.mp4",
-        "Glowing jellyfish" to "2024/05/25/213616_large.mp4",
-        "Mountain lake reflection" to "2024/03/12/203872-922675721_large.mp4",
-        "Snowy night by the fire" to "2025/10/20/310985_large.mp4",
-        "Japanese garden in the rain" to "2024/03/22/205231-926528113_large.mp4",
-        "Lo-fi study desk" to "2026/09/29/379718_large.mp4",
-        "Library desk lamp" to "2026/07/13/363706_large.mp4",
+        "Cozy bedroom, fireplace and rainy forest" to "2025/03/04/262372.mp4",
+        "Living room fireplace in the rain" to "2024/03/16/204344-923979966.mp4",
+        "White cat watching the stars" to "2024/12/13/246535.mp4",
+        "Koi pond" to "2023/10/13/184799-874271892.mp4",
+        "Coral reef aquarium" to "2023/03/21/155546-810170148.mp4",
+        "Chameleon close-up" to "2024/09/24/233037.mp4",
+        "Pink jellyfish" to "2024/05/25/213616.mp4",
+        "Alpine lake reflection" to "2024/03/12/203872-922675721.mp4",
+        "Snowfall outside a living room" to "2023/07/19/172145-846731225.mp4",
+        "Japanese garden in autumn" to "2024/05/21/212875.mp4",
+        "Anime study by a rainy window" to "2026/09/29/379718.mp4",
+        "Anime reading in a library" to "2025/03/18/265686.mp4",
     )
 
     fun dir(c: Context): File = File(c.getExternalFilesDir(null) ?: c.filesDir, "wallpapers").apply { mkdirs() }
@@ -54,7 +54,7 @@ object Wallpapers {
                     val part = File(out.path + ".part")
                     try {
                         val conn = URL(CDN + path).openConnection() as HttpURLConnection
-                        conn.connectTimeout = 15_000; conn.readTimeout = 30_000
+                        conn.connectTimeout = 15_000; conn.readTimeout = 60_000
                         conn.inputStream.use { inp -> part.outputStream().use { inp.copyTo(it, 1 shl 16) } }
                         part.renameTo(out)
                         Log.i("Wallpaper", "downloaded $name (${out.length() / 1_000_000} MB)")

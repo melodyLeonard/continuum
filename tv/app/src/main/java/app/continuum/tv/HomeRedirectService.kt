@@ -46,8 +46,8 @@ class HomeWatchService : Service() {
         startForeground(1, n)
         handler.post(poll)
         handler.post(keepRemote)
-        // Fetch the starter screensaver videos later (gives the installer time to copy 4K originals first).
-        handler.postDelayed({ Wallpapers.ensureStarter(this) }, 10 * 60_000L)
+        // Fetch the 4K starter screensaver videos in the background once things have settled after boot.
+        handler.postDelayed({ Wallpapers.ensureStarter(this) }, 60_000L)
     }
 
     // --- Keep Google's TV-remote service (ports 6466/6467) alive so the phone/Mac remote connects instantly.
