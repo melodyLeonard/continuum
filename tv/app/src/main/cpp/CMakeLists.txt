@@ -10,11 +10,14 @@ file(GLOB UX_SRCS ${UX}/*.c ${UX}/playfair/*.c ${UX}/fairplay_v2/*.c ${UX}/llhtt
 file(GLOB LP_SRCS ${LP}/src/*.c)
 list(APPEND LP_SRCS ${LP}/libcnary/node.c ${LP}/libcnary/node_list.c)
 
-add_library(airplay SHARED airplay_jni.c ${UX_SRCS} ${LP_SRCS})
+set(AL ${CMAKE_CURRENT_SOURCE_DIR}/alac)
+set(AL_SRCS ${AL}/ALACDecoder.cpp ${AL}/ALACBitUtilities.c ${AL}/EndianPortable.c ${AL}/ag_dec.c ${AL}/dp_dec.c ${AL}/matrix_dec.c)
+
+add_library(airplay SHARED airplay_jni.c alac_jni.cpp ${UX_SRCS} ${LP_SRCS} ${AL_SRCS})
 
 target_include_directories(airplay PRIVATE
     ${UX} ${UX}/playfair ${UX}/fairplay_v2 ${UX}/llhttp ${UX}/mdnsd
-    ${LP}/include ${LP}/src ${LP}/libcnary/include)
+    ${LP}/include ${LP}/src ${LP}/libcnary/include ${AL})
 
 target_compile_definitions(airplay PRIVATE
     NOHOLD PLIST_210 PLIST_230 OPENSSL_API_COMPAT=0x10101000L _REENTRANT

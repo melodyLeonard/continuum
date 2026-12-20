@@ -190,10 +190,11 @@ class VideoPipe {
     }
 }
 
-/** AAC-ELD / AAC-LC (and ALAC where the TV has a decoder) → AudioTrack. */
+/** AAC-ELD / AAC-LC via MediaCodec, ALAC (lossless music) via the built-in software decoder → AudioTrack. */
 class AudioPipe {
     private val queue = ArrayBlockingQueue<ByteArray>(200)
     private var codec: MediaCodec? = null
+    private var alac = 0L
     private var track: AudioTrack? = null
     private var thread: Thread? = null
     @Volatile private var running = false
@@ -201,19 +202,22 @@ class AudioPipe {
 
     @Synchronized fun configure(ct: Int) {
         stop()
-        val fmt: MediaFormat = when (ct) {
-            8 -> aac(39, byteArrayOf(0xF8.toByte(), 0xE8.toByte(), 0x50, 0x00))   // AAC-ELD 44.1k stereo, 480 spf
-            4 -> aac(2, byteArrayOf(0x12, 0x10))                                   // AAC-LC 44.1k stereo
-            2 -> MediaFormat.createAudioFormat("audio/alac", 44100, 2).apply {     // ALAC (music); magic cookie 44.1k/16/2, 352 spf
-                setByteBuffer("csd-0", ByteBuffer.wrap(hex("00000024616c616300000000000001600010280a0e0200ff00000000000000000000ac44")))
+        if (ct == 2) {
+            // ALAC: 44.1 kHz / 16-bit / stereo, 352 samples per packet (AirPlay's fixed music format)
+            alac = Alac.open(hex("00000024616c616300000000000001600010280a0e0200ff00000000000000000000ac44"))
+            if (alac == 0L) return
+        } else {
+            val fmt: MediaFormat = when (ct) {
+                8 -> aac(39, byteArrayOf(0xF8.toByte(), 0xE8.toByte(), 0x50, 0x00))   // AAC-ELD 44.1k stereo, 480 spf
+                4 -> aac(2, byteArrayOf(0x12, 0x10))                                   // AAC-LC 44.1k stereo
+                else -> return
             }
-            else -> return
+            val name = MediaCodecList(MediaCodecList.ALL_CODECS).findDecoderForFormat(fmt)
+            if (name == null) { Log.w("AirPlay", "no decoder for audio type $ct"); return }
+            val c = MediaCodec.createByCodecName(name)
+            c.configure(fmt, null, null, 0); c.start()
+            codec = c
         }
-        val name = MediaCodecList(MediaCodecList.ALL_CODECS).findDecoderForFormat(fmt)
-        if (name == null) { Log.w("AirPlay", "no decoder for audio type $ct"); return }
-        val c = MediaCodec.createByCodecName(name)
-        c.configure(fmt, null, null, 0); c.start()
-        codec = c
         val min = AudioTrack.getMinBufferSize(44100, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
         track = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
@@ -224,7 +228,7 @@ class AudioPipe {
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build().also { it.setVolume(gain); it.play() }
         running = true
-        thread = Thread({ loop() }, "airplay-audio").also { it.start() }
+        thread = Thread({ if (alac != 0L) alacLoop() else loop() }, "airplay-audio").also { it.start() }
     }
 
     private fun aac(profile: Int, csd: ByteArray) =
@@ -247,8 +251,22 @@ class AudioPipe {
         running = false
         thread?.interrupt(); thread?.join(300); thread = null
         try { codec?.stop(); codec?.release() } catch (_: Exception) {}
+        if (alac != 0L) { Alac.close(alac); alac = 0L }
         try { track?.stop(); track?.release() } catch (_: Exception) {}
         codec = null; track = null; queue.clear()
+    }
+
+    private fun alacLoop() {
+        val t = track ?: return; val h = alac
+        val pcm = ShortArray(4096 * 2)
+        try {
+            while (running) {
+                val data = queue.poll(20, TimeUnit.MILLISECONDS) ?: continue
+                val n = Alac.decode(h, data, data.size, pcm)
+                if (n > 0) t.write(pcm, 0, n)
+            }
+        } catch (_: InterruptedException) {
+        } catch (e: Exception) { Log.e("AirPlay", "ALAC decoder error", e) }
     }
 
     private fun loop() {
@@ -316,7 +334,11 @@ class AirPlayService : Service() {
         val hw = ByteArray(6) { hwHex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 
         Thread {
-            port = AirPlayNative.start(this, tvName(this), hw, "${filesDir}/airplay.pem", 1920, 1080, 60)
+            // "Retina" option: advertise a 4K display so Macs offer HiDPI modes (text rendered at 2x, then scaled
+            // down: noticeably crisper). Turn on with:  adb shell settings put global continuum_display 4k
+            val uhd = android.provider.Settings.Global.getString(contentResolver, "continuum_display") == "4k"
+            val (w, h) = if (uhd) 3840 to 2160 else 1920 to 1080
+            port = AirPlayNative.start(this, tvName(this), hw, "${filesDir}/airplay.pem", w, h, if (uhd) 30 else 60)
             Log.i("AirPlay", "receiver started on port $port")
             if (port > 0) {
                 val hex = hw.joinToString("") { "%02X".format(it) }
@@ -370,6 +392,21 @@ class AirPlayService : Service() {
     fun onAudioFormat(ct: Int, spf: Int, usingScreen: Boolean) { Log.i("AirPlay", "audio ct=$ct spf=$spf"); Mirror.audio.configure(ct) }
     fun onAudio(data: ByteArray, ct: Int) { Mirror.audio.push(data) }
     fun onVolume(db: Float) { Mirror.audio.volume(db) }
+
+    // ---- AirPlay video (an app sends a stream URL; the TV plays it itself) ----
+    fun onVideoPlay(url: String, startSec: Float) {
+        AirVideo.url = url; AirVideo.startAt = startSec; AirVideo.ended = false
+        AirVideo.duration = 0.0; AirVideo.position = startSec.toDouble(); AirVideo.rate = 1f
+        android.os.Handler(mainLooper).post {
+            AmbientDream.current?.finish()
+            startActivity(Intent(this, VideoPlayerActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+    }
+    fun onVideoScrub(sec: Float) { AirVideo.activity?.seek(sec) }
+    fun onVideoRate(rate: Float) { AirVideo.activity?.setRate(rate) }
+    fun onVideoStop() { AirVideo.activity?.stop() }
+    fun playbackInfo(): DoubleArray = AirVideo.info()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
     override fun onDestroy() {

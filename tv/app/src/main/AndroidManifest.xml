@@ -18,7 +18,7 @@
             <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
         </intent>
     </queries>
-    <application
+    <application android:usesCleartextTraffic="true"
         android:label="Home"
         android:icon="@drawable/banner"
         android:banner="@drawable/banner"
@@ -42,6 +42,12 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".VideoPlayerActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
         <service android:name=".HomeWatchService" android:exported="false" />
         <service android:name=".AirPlayService" android:exported="false" />
         <service

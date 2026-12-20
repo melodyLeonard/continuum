@@ -24,6 +24,7 @@ void uxplay_exit_at(int code, const char *file, int line) {
 static JavaVM *g_vm = NULL;
 static jobject g_sink = NULL;
 static jmethodID m_video, m_audio, m_audioFormat, m_connOpen, m_connClose, m_videoSize, m_volume;
+static jmethodID m_vPlay, m_vScrub, m_vRate, m_vStop, m_vInfo;
 static raop_t *g_raop = NULL;
 static dnssd_t *g_dnssd = NULL;
 static double g_volume = 0.0;
@@ -111,11 +112,47 @@ static bool cb_check_register(void *cls, const char *pk) { return true; }
 static const char *cb_passwd(void *cls, int *len) { *len = 0; return NULL; }
 static void cb_dacp(void *cls, const char *a, const char *b) {}
 static void cb_remote_id(void *cls, const char *a, const char *b) {}
-static void cb_video_play(void *cls, const char *loc, const float pos) {}
-static void cb_video_scrub(void *cls, const float pos) {}
-static void cb_video_rate(void *cls, const float r) {}
-static void cb_playback_info(void *cls, playback_info_t *p) {}
-static float cb_playlist_remove(void *cls) { return 0.0f; }
+/* ---- AirPlay video (apps sending a URL or an HLS stream instead of mirroring the screen) ---- */
+static void cb_video_play(void *cls, const char *loc, const float pos) {
+    ENV_BEGIN;
+    LOGI("video play %s at %.1f", loc ? loc : "?", pos);
+    jstring js = (*env)->NewStringUTF(env, loc ? loc : "");
+    (*env)->CallVoidMethod(env, g_sink, m_vPlay, js, (jfloat) pos); CHECK_EXC();
+    (*env)->DeleteLocalRef(env, js);
+}
+static void cb_video_scrub(void *cls, const float pos) {
+    ENV_BEGIN;
+    (*env)->CallVoidMethod(env, g_sink, m_vScrub, (jfloat) pos); CHECK_EXC();
+}
+static void cb_video_rate(void *cls, const float r) {
+    ENV_BEGIN;
+    (*env)->CallVoidMethod(env, g_sink, m_vRate, (jfloat) r); CHECK_EXC();
+}
+static void cb_video_stop(void *cls) {
+    ENV_BEGIN;
+    (*env)->CallVoidMethod(env, g_sink, m_vStop); CHECK_EXC();
+}
+/* The sender polls this (about once a second) to drive its progress bar and to notice the end. */
+static void cb_playback_info(void *cls, playback_info_t *p) {
+    ENV_BEGIN;
+    jdoubleArray a = (jdoubleArray) (*env)->CallObjectMethod(env, g_sink, m_vInfo); CHECK_EXC();
+    if (!a) return;
+    jdouble v[4] = {0, 0, 0, 0};
+    (*env)->GetDoubleArrayRegion(env, a, 0, 4, v);
+    (*env)->DeleteLocalRef(env, a);
+    p->duration = v[0]; p->position = v[3] > 0.5 ? -1.0 : v[1]; p->rate = (float) v[2];
+    p->seek_start = 0; p->seek_duration = v[0];
+    p->ready_to_play = true; p->playback_likely_to_keep_up = true;
+    p->playback_buffer_empty = false; p->playback_buffer_full = true;
+}
+static float cb_playlist_remove(void *cls) {
+    ENV_BEGIN_R(0.0f);
+    jdoubleArray a = (jdoubleArray) (*env)->CallObjectMethod(env, g_sink, m_vInfo); CHECK_EXC();
+    jdouble v[4] = {0, 0, 0, 0};
+    if (a) { (*env)->GetDoubleArrayRegion(env, a, 0, 4, v); (*env)->DeleteLocalRef(env, a); }
+    (*env)->CallVoidMethod(env, g_sink, m_vRate, (jfloat) 0.0f); CHECK_EXC();
+    return (float) v[1];
+}
 static void cb_profile(void *cls, const char **p) { *p = NULL; }
 static void cb_mirror_running(void *cls, bool r) {}
 
@@ -134,6 +171,11 @@ Java_app_continuum_tv_AirPlayNative_start(JNIEnv *env, jclass clazz, jobject sin
     m_connClose   = (*env)->GetMethodID(env, c, "onConnectionClosed", "()V");
     m_videoSize   = (*env)->GetMethodID(env, c, "onVideoSize", "(II)V");
     m_volume      = (*env)->GetMethodID(env, c, "onVolume", "(F)V");
+    m_vPlay       = (*env)->GetMethodID(env, c, "onVideoPlay", "(Ljava/lang/String;F)V");
+    m_vScrub      = (*env)->GetMethodID(env, c, "onVideoScrub", "(F)V");
+    m_vRate       = (*env)->GetMethodID(env, c, "onVideoRate", "(F)V");
+    m_vStop       = (*env)->GetMethodID(env, c, "onVideoStop", "()V");
+    m_vInfo       = (*env)->GetMethodID(env, c, "playbackInfo", "()[D");
 
     const char *name = (*env)->GetStringUTFChars(env, jname, NULL);
     const char *keyfile = (*env)->GetStringUTFChars(env, jkeyfile, NULL);
@@ -149,9 +191,10 @@ Java_app_continuum_tv_AirPlayNative_start(JNIEnv *env, jclass clazz, jobject sin
     int err = 0;
     g_dnssd = dnssd_init(name, strlen(name), hw, hwlen, 0, &err);
     if (err || !g_dnssd) { LOGE("dnssd_init failed %d", err); goto fail; }
-    /* same feature set UxPlay advertises by default: mirroring + audio, FairPlay auth, AirPlay-2 pairing */
-    int on[] = {1,2,5,6,7,9,10,11,12,13,14,15,16,17,18,19,20,21,22,25,28,30};
-    int off[] = {0,3,4,8,23,24,26,27,29,31,42};
+    /* UxPlay's feature set: mirroring + audio, FairPlay auth, AirPlay-2 pairing,
+       plus bit 0 (video) and bit 4 (HTTP Live Streaming) so apps can send videos to play on the TV */
+    int on[] = {0,1,2,4,5,6,7,9,10,11,12,13,14,15,16,17,18,19,20,21,22,25,28,30};
+    int off[] = {3,8,23,24,26,27,29,31,42};
     for (unsigned i = 0; i < sizeof on / sizeof *on; i++) dnssd_set_airplay_features(g_dnssd, on[i], 1);
     for (unsigned i = 0; i < sizeof off / sizeof *off; i++) dnssd_set_airplay_features(g_dnssd, off[i], 0);
 
@@ -171,7 +214,7 @@ Java_app_continuum_tv_AirPlayNative_start(JNIEnv *env, jclass clazz, jobject sin
     cb.video_reset = cb_video_reset; cb.video_set_codec_and_size = cb_codec_size; cb.get_custom_profile = cb_profile;
     cb.mirror_video_running = cb_mirror_running;
     cb.on_video_play = cb_video_play; cb.on_video_scrub = cb_video_scrub; cb.on_video_rate = cb_video_rate;
-    cb.on_video_stop = cb_noop; cb.on_video_playlist_remove = cb_playlist_remove;
+    cb.on_video_stop = cb_video_stop; cb.on_video_playlist_remove = cb_playlist_remove;
     cb.on_video_acquire_playback_info = cb_playback_info;
 
     LOGI("step: raop_init");
@@ -185,6 +228,8 @@ Java_app_continuum_tv_AirPlayNative_start(JNIEnv *env, jclass clazz, jobject sin
     raop_set_plist(g_raop, "height", height);
     raop_set_plist(g_raop, "refreshRate", fps);
     raop_set_plist(g_raop, "maxFPS", fps);
+    raop_set_plist(g_raop, "hls", 1);
+    raop_set_lang(g_raop, "en", NULL, "en");
     unsigned short tcp[3] = {0, 0, 0}, udp[3] = {0, 0, 0};
     raop_set_tcp_ports(g_raop, tcp);
     raop_set_udp_ports(g_raop, udp);
