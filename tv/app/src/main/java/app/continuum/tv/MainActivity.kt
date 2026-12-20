@@ -125,7 +125,10 @@ class MainActivity : Activity() {
     // ---------- Apple TV–style trailer previews ----------
 
     inner class PreviewBridge {
-        @JavascriptInterface fun playing() { runOnUiThread { preview.animate().alpha(1f).setDuration(700).start() } }
+        @JavascriptInterface fun playing() { runOnUiThread {
+            // once the trailer covers the screen, stop drawing the still image underneath (less GPU work per frame)
+            preview.animate().alpha(1f).setDuration(700).withEndAction { if (previewFor != null) hero.visibility = View.INVISIBLE }.start()
+        } }
         @JavascriptInterface fun failed(code: Int) { runOnUiThread { stopPreview() } }
     }
 
@@ -133,6 +136,7 @@ class MainActivity : Activity() {
         handler.removeCallbacks(startPreview)
         previewFor = null
         preview.animate().cancel(); preview.alpha = 0f
+        hero.visibility = View.VISIBLE
         preview.loadUrl("about:blank")
     }
 
@@ -203,13 +207,20 @@ class MainActivity : Activity() {
             webChromeClient = WebChromeClient()
             addJavascriptInterface(PreviewBridge(), "Android")
         }
-        root.addView(preview, FrameLayout.LayoutParams(-1, -1))
+        // The trailer is rendered at 1280x720 and scaled up to the screen. This TV's GPU can't composite a
+        // full-1080p web video under the home screen at 60 fps (half the frames were late: visible jitter);
+        // at 720p it keeps up, and behind the dimming gradient the difference in sharpness isn't visible.
+        root.addView(preview, FrameLayout.LayoutParams(1280, 720).apply { gravity = Gravity.TOP or Gravity.START })
+        root.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
+            val sx = (r - l) / 1280f; val sy = (b - t) / 720f
+            preview.pivotX = 0f; preview.pivotY = 0f; preview.scaleX = sx; preview.scaleY = sy
+        }
+        // one combined dimming layer (top/bottom + left edge) instead of two full-screen layers
         root.addView(View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x55000000, 0x00000000, 0xB0000000.toInt(), 0xF0000000.toInt()))
-        }, FrameLayout.LayoutParams(-1, -1))
-        root.addView(View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0x99000000.toInt(), 0x00000000))
+            background = android.graphics.drawable.LayerDrawable(arrayOf(
+                GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(0x55000000, 0x00000000, 0xB0000000.toInt(), 0xF0000000.toInt())),
+                GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0x99000000.toInt(), 0x00000000))))
         }, FrameLayout.LayoutParams(-1, -1))
 
         scroll = ScrollView(this).apply {
@@ -310,7 +321,7 @@ class MainActivity : Activity() {
     private fun settingsApp() = App(
         "Settings", "settings",
         Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        null, getDrawable(android.R.drawable.ic_menu_manage)
+        null, getDrawable(R.drawable.ic_settings_gear)
     )
 
     private fun tile(a: App, inDock: Boolean): View {
@@ -326,13 +337,18 @@ class MainActivity : Activity() {
         if (a.banner != null) {
             f.addView(ImageView(this).apply { setImageDrawable(a.banner); scaleType = ImageView.ScaleType.CENTER_CROP }, FrameLayout.LayoutParams(-1, -1))
         } else {
+            val isSettings = a.pkg == "settings"
+            if (isSettings) f.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFF8E8E96.toInt(), 0xFF5B5B63.toInt())).apply { cornerRadius = radius }
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
             col.addView(ImageView(this).apply {
                 setImageDrawable(a.icon)
-                if (a.pkg == "settings") setColorFilter(Color.WHITE)
-            }, LinearLayout.LayoutParams(dp(40), dp(40)))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                if (isSettings) { elevation = dpf(2f) }
+            }, LinearLayout.LayoutParams(dp(if (isSettings) 34 else 40), dp(if (isSettings) 34 else 40)))
             col.addView(TextView(this).apply {
                 text = a.label; textSize = 12f; setTextColor(Color.WHITE)
+                if (isSettings) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 gravity = Gravity.CENTER; maxLines = 1; setPadding(dp(6), dp(4), dp(6), 0)
             })
             f.addView(col, FrameLayout.LayoutParams(-1, -1))
