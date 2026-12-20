@@ -11,44 +11,93 @@ Continuum turns any Android TV or Google TV into something that behaves like an 
 
 > Continuum is an independent project. It is not affiliated with or endorsed by Apple or Google. AirPlay, Apple TV, iPhone, iPad and Mac are trademarks of Apple Inc.; Android TV and Google TV are trademarks of Google LLC.
 
-## Install (one command)
+## Set it up (about 10 minutes, no technical knowledge needed)
 
-On a Mac or Linux computer on the same Wi-Fi as your TV:
+**You need:**
+- An Android TV or Google TV (Sony, TCL, Hisense, Philips, Chromecast with Google TV and so on).
+- A Mac (or a Linux computer) on the **same Wi-Fi** as the TV.
+- The TV remote.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/melodyLeonard/continuum/main/install.sh | bash
-```
+### Step 1: Unlock the TV's developer settings (one time only)
 
-The script:
+This lets your computer install Continuum on the TV. It doesn't void any warranty and can be switched off again later.
 
-1. Downloads `adb` if you don't have it.
-2. Finds your TV on the network.
-3. Asks you to press **Allow** on the TV.
-4. Installs the Continuum TV app and sets it as the home screen.
-5. Offers to disable preinstalled apps.
+1. On the TV, open **Settings → System → About**.
+2. Scroll down to **Android TV OS build**. Select it and press **OK** on your remote **7 times**, until a message says *"You are now a developer"*.
 
-It saves everything it changes in `~/.continuum`, so the TV can be put back exactly as it was.
+![TV About screen with Android TV OS build highlighted](docs/images/01-tv-about-build.jpg)
 
-The first time, you need to turn on developer mode on the TV (the installer walks you through it):
-**Settings → System → About →** press **Android TV OS build** 7 times, then **Settings → System → Developer options → USB debugging: on**.
+3. Press **Back** once and open **Developer options** (it's now under **Settings → System**).
+4. Turn on **USB debugging**. (You don't need a USB cable; this setting also works over Wi-Fi.)
+
+![Developer options with USB debugging highlighted](docs/images/02-tv-usb-debugging.jpg)
+
+### Step 2: Run the installer on your Mac
+
+1. On your Mac, press **Command (⌘) + Space**, type **Terminal**, and press **Return**. A window with text opens.
+2. Copy this line, paste it into that window, and press **Return**:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/melodyLeonard/continuum/main/install.sh | bash
+   ```
+
+3. Look at the TV. A box asks **"Allow USB debugging?"**. Tick **Always allow from this computer** and choose **Allow**.
+4. Wait for the installer to finish; it takes 1–2 minutes. If it asks whether to switch off some preinstalled apps, type **y** for yes or **n** for no and press **Return**. Either is fine, and it can be undone.
+
+When you see **Done.**, everything is set up:
+
+![Installer finished in Terminal](docs/images/03-installer-done.jpg)
+
+### Step 3: Enjoy it
+
+Your TV now has the new home screen:
+
+![Continuum home screen on the TV](docs/images/04-tv-home.jpg)
+
+1. Your TV's name. This is what you pick from your Mac, iPhone or iPad.
+2. Your favourite apps. Move to one and a preview plays in the background, like on an Apple TV.
+3. All your other apps, and Settings.
+
+**Show your Mac on the TV:** click the **Control Centre** icon in the menu bar → **Screen Mirroring** → your TV. Or go to **System Settings → Displays**, click **+** and pick your TV:
+
+![Choosing the TV in macOS Displays settings](docs/images/05-mac-mirror.jpg)
+
+- To use the TV as a **second screen** rather than a copy of your Mac, click the TV in **System Settings → Displays** and set **Use as** to **Extended display**.
+- **iPhone or iPad:** open **Control Centre** (swipe down from the top-right corner) → **Screen Mirroring** → your TV.
+- **Android phone:** use the **Cast** button in apps like YouTube, or **Quick Settings → Screen Cast**. Google TV has this built in.
+- **Screensaver:** when the TV is idle, it plays relaxing 4K scenes (rainy rooms, koi ponds, jellyfish, fireplaces) with the time and date. They download to the TV by themselves over Wi-Fi in the first few minutes.
+- **Remote on your iPhone, iPad or Mac:** install **Continuum** from the App Store (coming soon), open it, choose your TV from the list, and type the code shown on the TV.
+- **Mirroring colours:** if the colours look slightly off while mirroring, press **OK** on the remote to cycle through the colour modes. The TV remembers the one you choose.
 
 ### Undo everything
+
+Run this in Terminal the same way:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/melodyLeonard/continuum/main/install.sh | bash -s uninstall
 ```
 
-This turns every disabled app back on, restores the original home screen and screensaver, and removes Continuum.
+It turns every app it switched off back on, puts back the TV's original home screen and screensaver, and removes Continuum.
 
-### Other options
+### If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| "No Android/Google TV found" | Make sure the TV is switched on and on the same Wi-Fi as your Mac, then run the command again. |
+| "The TV isn't accepting setup connections yet" | Step 1 isn't finished. Check that **USB debugging** is on. The installer keeps waiting, so you don't need to start over. |
+| "Timed out waiting for Allow on the TV" | The Allow box on the TV was missed. Run the command again and press **Allow** on the TV. |
+| The TV doesn't appear in Screen Mirroring | Wait 10 seconds and open the list again. If it's still missing, press **Home** on the TV remote once. |
+| A movie in the Apple TV app or Netflix goes black while mirroring | That's copy protection, and it can't be bypassed. Watch those in the TV's own Apple TV or Netflix app instead, in 4K. |
+
+### Advanced options
 
 ```sh
-install.sh --tv 192.168.1.40     # skip discovery
-install.sh --no-home             # install AirPlay only, keep the stock home screen
-install.sh --no-debloat          # don't offer to disable apps
-install.sh --apk my-build.apk    # install a local build
-install.sh --wallpapers ~/Videos/4k-loops   # copy your own 4K screensaver videos
-install.sh status
+install.sh --tv 192.168.1.40     # skip searching for the TV
+install.sh --no-home             # keep the TV's original home screen, add AirPlay only
+install.sh --no-debloat          # don't offer to switch off preinstalled apps
+install.sh --wallpapers ~/Videos/4k-loops   # add your own 4K screensaver videos (.mp4)
+install.sh --apk my-build.apk    # install a build you made yourself
+install.sh status                # show what's installed
 ```
 
 ## What works
