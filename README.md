@@ -100,6 +100,15 @@ install.sh --apk my-build.apk    # install a build you made yourself
 install.sh status                # show what's installed
 ```
 
+**Sharper Mac display (Retina mode).** The TV can tell your Mac it is a 4K screen, so macOS offers Retina ("looks like 1080p") modes with noticeably crisper text. Turn it on, then reconnect the TV in your Mac's Displays settings:
+
+```bash
+adb shell settings put global continuum_display 4k    # off again: ... continuum_display 1080
+adb shell am force-stop app.continuum.tv
+```
+
+**Playing a video sent from an app.** Press **OK** or **Play/Pause** to pause, **left/right** to jump 10 seconds, **fast-forward/rewind** to jump 30 seconds, and **Back** to stop. The progress bar on your Mac or iPhone follows along.
+
 ## What works
 
 | Feature | Status |
@@ -111,9 +120,9 @@ install.sh status                # show what's installed
 | Remote connects almost immediately when opened | ✅ |
 | Live 4K screensaver videos (starter set downloads automatically; add your own with `--wallpapers DIR`) | ✅ |
 | Cast from an Android phone | ✅ via Google Cast, which is built into Google TV |
-| "AirPlay video" from inside apps (QuickTime, Safari video, YouTube app), with the TV remote controlling playback | 🚧 in progress |
-| AirPlay music only (no video), ALAC | ⚠️ depends on the TV's audio decoders |
-| 4K / Retina extended display | 🚧 planned |
+| "AirPlay video" from inside apps (Safari, QuickTime, YouTube): the TV streams the video itself at full quality; the sender's controls and the TV remote both work | 🧪 new, being tested |
+| AirPlay music (Apple Music, Spotify and others) in lossless ALAC, decoded by the app itself, so it works on any TV | 🧪 new, being tested |
+| 4K / Retina extended display (sharper text on a Mac). Off by default, see below | 🧪 new, being tested |
 | Apple TV+, iTunes rentals and other copy-protected video **through mirroring** | ❌ not possible, see below |
 
 **Why protected video can't be mirrored.** macOS and iOS only play copy-protected video on screens that pass Apple's HDCP/FairPlay certification, which only Apple licenses. When a non-certified receiver is connected, the Mac blacks out that video on every screen. Watch protected content in the TV's own Apple TV, Netflix or Prime Video app instead. Those play in 4K with Dolby Vision where the TV and the title support it.
@@ -158,3 +167,6 @@ Open `remote/TVRemote.xcodeproj` and choose your team under *Signing & Capabilit
 - [UxPlay](https://github.com/FDH2/UxPlay) by F. Duncanh and contributors, built on RPiPlay.
 - [libplist](https://github.com/libimobiledevice/libplist).
 - [llhttp](https://github.com/nodejs/llhttp).
+- [Apple Lossless Audio Codec](https://github.com/macosforge/alac) reference decoder by Apple (Apache 2.0).
+- [AndroidX Media3 / ExoPlayer](https://github.com/androidx/media) for AirPlay video playback (Apache 2.0).
+- Settings gear from [Material Design Icons](https://github.com/google/material-design-icons) (Apache 2.0).
