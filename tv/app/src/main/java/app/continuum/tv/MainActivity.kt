@@ -253,7 +253,7 @@ class MainActivity : Activity() {
         }
         root.addView(clock, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(26), dp(52), 0) })
         root.addView(TextView(this).apply {
-            text = "AirPlay  ·  " + AirPlayService.tvName(this@MainActivity)
+            text = AirPlayService.tvName(this@MainActivity)
             textSize = 13f; setTextColor(0x99FFFFFF.toInt())
             setShadowLayer(dpf(6f), 0f, dpf(1f), 0x99000000.toInt())
         }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(62), dp(52), 0) })
