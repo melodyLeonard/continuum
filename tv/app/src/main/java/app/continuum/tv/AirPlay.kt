@@ -28,7 +28,7 @@ import kotlin.random.Random
 /** JNI entry points into the UxPlay protocol core (libairplay.so). */
 object AirPlayNative {
     init { System.loadLibrary("airplay") }
-    @JvmStatic external fun start(sink: Any, name: String, hw: ByteArray, keyfile: String, width: Int, height: Int, fps: Int): Int
+    @JvmStatic external fun start(sink: Any, name: String, hw: ByteArray, keyfile: String, width: Int, height: Int, fps: Int, logLevel: Int): Int
     @JvmStatic external fun stop()
     @JvmStatic external fun txt(which: Int): Array<String>?
 }
@@ -338,7 +338,9 @@ class AirPlayService : Service() {
             // down: noticeably crisper). Turn on with:  adb shell settings put global continuum_display 4k
             val uhd = android.provider.Settings.Global.getString(contentResolver, "continuum_display") == "4k"
             val (w, h) = if (uhd) 3840 to 2160 else 1920 to 1080
-            port = AirPlayNative.start(this, tvName(this), hw, "${filesDir}/airplay.pem", w, h, if (uhd) 30 else 60)
+            port = AirPlayNative.start(this, tvName(this), hw, "${filesDir}/airplay.pem", w, h, if (uhd) 30 else 60,
+                // detailed protocol log for troubleshooting:  adb shell settings put global continuum_debug 1
+                if (android.provider.Settings.Global.getString(contentResolver, "continuum_debug") == "1") 7 else 6)
             Log.i("AirPlay", "receiver started on port $port")
             if (port > 0) {
                 val hex = hw.joinToString("") { "%02X".format(it) }

@@ -17,20 +17,23 @@ android {
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
     buildFeatures { prefab = true }
     packaging { jniLibs { useLegacyPackaging = true } }
-    // Release signing comes from environment variables in CI (see .github/workflows/release.yml).
-    // Without them, release builds fall back to the debug key so anyone can build and install locally.
-    signingConfigs {
-        create("release") {
-            val ks = System.getenv("CONTINUUM_KEYSTORE")
-            if (ks != null && file(ks).exists()) {
-                storeFile = file(ks)
-                storePassword = System.getenv("CONTINUUM_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("CONTINUUM_KEY_ALIAS")
-                keyPassword = System.getenv("CONTINUUM_KEY_PASSWORD")
-            } else initWith(getByName("debug"))
+    val keystorePath = System.getenv("CONTINUUM_KEYSTORE")
+    val releaseSigning = if (keystorePath.isNullOrBlank()) {
+        signingConfigs.getByName("debug")
+    } else {
+        signingConfigs.create("release") {
+            storeFile = file(keystorePath)
+            storePassword = System.getenv("CONTINUUM_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("CONTINUUM_KEY_ALIAS")
+            keyPassword = System.getenv("CONTINUUM_KEY_PASSWORD")
         }
     }
-    buildTypes { release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("release") } }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = releaseSigning
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

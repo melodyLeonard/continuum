@@ -250,7 +250,7 @@ struct RemoteView: View {
         #endif
         #if os(macOS)
         .background(keyboardShortcuts)
-        .frame(width: 420, height: 880)
+        .frame(minWidth: 340, idealWidth: 420, maxWidth: 560, minHeight: 560, idealHeight: 760)
         #endif
         .sheet(isPresented: $showSettings) { SettingsView().environmentObject(tv) }
         .sheet(isPresented: $tv.needsCode) { CodeEntryView().environmentObject(tv) }

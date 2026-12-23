@@ -73,6 +73,8 @@ class MainActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var hero: ImageView
+    private lateinit var rootView: FrameLayout
+    private var previewHost: FrameLayout? = null
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
     private lateinit var clock: TextView
@@ -107,7 +109,22 @@ class MainActivity : Activity() {
         loadApps()
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        val host = previewHost ?: return
+        if (host.parent != null) return
+        val lp = android.view.WindowManager.LayoutParams(
+            android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.MATCH_PARENT,
+            android.view.WindowManager.LayoutParams.TYPE_APPLICATION_MEDIA,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            android.graphics.PixelFormat.OPAQUE).apply { token = window.decorView.windowToken; title = "TrailerPreview" }
+        try { windowManager.addView(host, lp) } catch (e: Exception) { android.util.Log.w("Home", "preview window", e) }
+    }
+
     override fun onDestroy() {
+        previewHost?.let { if (it.parent != null) try { windowManager.removeViewImmediate(it) } catch (_: Exception) {} }
         super.onDestroy()
         try { unregisterReceiver(pkgReceiver) } catch (_: Exception) {}
     }
@@ -127,7 +144,9 @@ class MainActivity : Activity() {
     inner class PreviewBridge {
         @JavascriptInterface fun playing() { runOnUiThread {
             // once the trailer covers the screen, stop drawing the still image underneath (less GPU work per frame)
-            preview.animate().alpha(1f).setDuration(700).withEndAction { if (previewFor != null) hero.visibility = View.INVISIBLE }.start()
+            if (previewFor == null) return@runOnUiThread
+            rootView.setBackgroundColor(Color.TRANSPARENT)
+            hero.animate().alpha(0f).setDuration(700).withEndAction { if (previewFor != null) hero.visibility = View.INVISIBLE }.start()
         } }
         @JavascriptInterface fun failed(code: Int) { runOnUiThread { stopPreview() } }
     }
@@ -135,8 +154,9 @@ class MainActivity : Activity() {
     private fun stopPreview() {
         handler.removeCallbacks(startPreview)
         previewFor = null
-        preview.animate().cancel(); preview.alpha = 0f
+        hero.animate().cancel(); hero.alpha = 1f
         hero.visibility = View.VISIBLE
+        rootView.setBackgroundColor(Color.BLACK)
         preview.loadUrl("about:blank")
     }
 
@@ -192,11 +212,11 @@ class MainActivity : Activity() {
 
     private fun buildUi(): View {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        rootView = root
 
         hero = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY }
         root.addView(hero, FrameLayout.LayoutParams(-1, -1))
         preview = WebView(this).apply {
-            alpha = 0f
             isFocusable = false; isFocusableInTouchMode = false
             descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
             setBackgroundColor(Color.TRANSPARENT)
@@ -207,13 +227,14 @@ class MainActivity : Activity() {
             webChromeClient = WebChromeClient()
             addJavascriptInterface(PreviewBridge(), "Android")
         }
-        // The trailer is rendered at 1280x720 and scaled up to the screen. This TV's GPU can't composite a
-        // full-1080p web video under the home screen at 60 fps (half the frames were late: visible jitter);
-        // at 720p it keeps up, and behind the dimming gradient the difference in sharpness isn't visible.
-        root.addView(preview, FrameLayout.LayoutParams(1280, 720).apply { gravity = Gravity.TOP or Gravity.START })
-        root.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
-            val sx = (r - l) / 1280f; val sy = (b - t) / 720f
-            preview.pivotX = 0f; preview.pivotY = 0f; preview.scaleX = sx; preview.scaleY = sy
+        // Composite the trailer separately to avoid redrawing the launcher.
+        previewHost = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(preview, FrameLayout.LayoutParams(1280, 720).apply { gravity = Gravity.TOP or Gravity.START })
+            addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+                preview.pivotX = 0f; preview.pivotY = 0f
+                preview.scaleX = (r - l) / 1280f; preview.scaleY = (b - t) / 720f
+            }
         }
         // one combined dimming layer (top/bottom + left edge) instead of two full-screen layers
         root.addView(View(this).apply {

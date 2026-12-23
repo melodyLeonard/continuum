@@ -20,7 +20,8 @@ struct TVRemoteApp: App {
                 }
         }
         #if os(macOS)
-        .windowResizability(.contentSize)
+        .defaultSize(width: 420, height: 760)
+        .windowResizability(.contentMinSize)
         #endif
     }
 }

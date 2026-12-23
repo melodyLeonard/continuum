@@ -615,7 +615,7 @@ raop_handler_options(raop_conn_t *conn,
                      http_request_t *request, http_response_t *response,
                      char **response_data, int *response_datalen)
 {
-    http_response_add_header(response, "Public", "SETUP, RECORD, FLUSH, TEARDOWN, OPTIONS, GET_PARAMETER, SET_PARAMETER");
+    http_response_add_header(response, "Public", "ANNOUNCE, SETUP, RECORD, FLUSH, TEARDOWN, OPTIONS, GET_PARAMETER, SET_PARAMETER");
 }
 	
 static bool
@@ -741,6 +741,117 @@ raop_handler_authorize(raop_conn_t *conn, http_request_t *request,
 #define EKEY_SIZE 72
 #define AES_KEY_SIZE 16
 
+/* Legacy audio sessions announce their stream before SETUP. */
+static void
+raop_handler_announce(raop_conn_t *conn,
+                      http_request_t *request, http_response_t *response,
+                      char **response_data, int *response_datalen)
+{
+    raop_t *raop = conn->raop;
+    int data_len = 0;
+    const char *data = http_request_get_data(request, &data_len);
+    if (!data || data_len <= 0) {
+        http_response_init(response, "RTSP/1.0", 400, "Bad Request");
+        return;
+    }
+    if (conn->sdp) {
+        sdp_destroy(conn->sdp);
+    }
+    conn->sdp = sdp_init(data, data_len);
+    if (!conn->sdp) {
+        http_response_init(response, "RTSP/1.0", 400, "Bad Request");
+        return;
+    }
+    logger_log(raop->logger, LOGGER_INFO, "AirPlay 1 audio session announced: %s",
+               sdp_get_rtpmap(conn->sdp) ? sdp_get_rtpmap(conn->sdp) : "?");
+}
+
+static int
+legacy_transport_port(const char *transport, const char *key)
+{
+    const char *p = strstr(transport, key);
+    if (!p) return 0;
+    return atoi(p + strlen(key));
+}
+
+static void
+raop_handler_setup_legacy(raop_conn_t *conn,
+                          http_request_t *request, http_response_t *response,
+                          char **response_data, int *response_datalen)
+{
+    raop_t *raop = conn->raop;
+    unsigned char aesiv[AES_IV_SIZE] = { 0 };
+    unsigned char fpaeskey[EKEY_SIZE + 8] = { 0 };
+    unsigned char aeskey[AES_KEY_SIZE] = { 0 };
+    const char *transport = http_request_get_header(request, "Transport");
+
+    if (!conn->sdp || !transport) {
+        http_response_init(response, "RTSP/1.0", 455, "Method Not Valid In This State");
+        return;
+    }
+    int keylen = sdp_get_fpaeskey(conn->sdp, fpaeskey, sizeof(fpaeskey));
+    int ivlen = sdp_get_aesiv(conn->sdp, aesiv, sizeof(aesiv));
+    if (keylen != EKEY_SIZE || ivlen != AES_IV_SIZE) {
+        logger_log(raop->logger, LOGGER_ERR, "AirPlay 1 SETUP: unexpected key/iv sizes %d/%d", keylen, ivlen);
+        http_response_init(response, "RTSP/1.0", 400, "Bad Request");
+        return;
+    }
+    if (fairplay_decrypt(conn->fairplay, fpaeskey, aeskey) < 0) {
+        logger_log(raop->logger, LOGGER_ERR, "AirPlay 1 SETUP: FairPlay key decryption failed");
+        http_response_init(response, "RTSP/1.0", 400, "Bad Request");
+        return;
+    }
+
+    const char *dacp_id = http_request_get_header(request, "DACP-ID");
+    const char *active_remote = http_request_get_header(request, "Active-Remote");
+
+    unsigned short remote_cport = (unsigned short) legacy_transport_port(transport, "control_port=");
+    unsigned short timing_rport = (unsigned short) legacy_transport_port(transport, "timing_port=");
+    logger_log(raop->logger, LOGGER_DEBUG, "AirPlay 1 SETUP: control_port=%u timing_port=%u", remote_cport, timing_rport);
+
+    char remote[40] = { 0 };
+    utils_ipaddress_to_string(conn->remotelen, conn->remote, conn->zone_id, remote, (int) sizeof(remote));
+
+    if (conn->raop_rtp) { raop_rtp_destroy(conn->raop_rtp); conn->raop_rtp = NULL; }
+    if (conn->raop_rtp_mirror) { raop_rtp_mirror_destroy(conn->raop_rtp_mirror); conn->raop_rtp_mirror = NULL; }
+    if (conn->raop_ntp) { raop_ntp_destroy(conn->raop_ntp); conn->raop_ntp = NULL; }
+
+    timing_protocol_t time_protocol = TP_UNSPECIFIED;
+    unsigned short timing_lport = raop->timing_lport;
+    conn->raop_ntp = raop_ntp_init(raop->logger, &raop->callbacks, remote, conn->remotelen, timing_rport, &time_protocol);
+    raop_ntp_start(conn->raop_ntp, &timing_lport);
+    conn->raop_rtp = raop_rtp_init(raop->logger, &raop->callbacks, conn->raop_ntp, remote, conn->remotelen, aeskey, aesiv);
+    if (!conn->raop_rtp) {
+        http_response_init(response, "RTSP/1.0", 500, "Internal Server Error");
+        return;
+    }
+    if (dacp_id && active_remote) {
+        raop_rtp_remote_control_id(conn->raop_rtp, dacp_id, active_remote);
+    }
+
+    unsigned char ct = 2;   /* AppleLossless */
+    unsigned int sr = AUDIO_SAMPLE_RATE;
+    const char *rtpmap = sdp_get_rtpmap(conn->sdp);
+    if (rtpmap && strstr(rtpmap, "mpeg4-generic")) ct = 4;   /* AAC-LC */
+    if (raop->callbacks.audio_get_format) {
+        unsigned short spf = (ct == 2) ? 352 : 1024;
+        bool using_screen = false, is_media = true;
+        uint64_t audio_format = 0;
+        raop->callbacks.audio_get_format(raop->callbacks.cls, &ct, &spf, &using_screen, &is_media, &audio_format);
+    }
+    unsigned short cport = raop->control_lport, dport = raop->data_lport;
+    raop_rtp_start_audio(conn->raop_rtp, &remote_cport, &cport, &dport, &ct, &sr);
+
+    char transport_reply[160];
+    snprintf(transport_reply, sizeof(transport_reply),
+             "RTP/AVP/UDP;unicast;mode=record;server_port=%u;control_port=%u;timing_port=%u",
+             dport, cport, timing_lport);
+    logger_log(raop->logger, LOGGER_INFO, "AirPlay 1 audio stream ready (%s)", transport_reply);
+    http_response_add_header(response, "Transport", transport_reply);
+    http_response_add_header(response, "Session", "1");
+    http_response_add_header(response, "Audio-Jack-Status", "connected; type=analog");
+}
+
 static void
 raop_handler_setup(raop_conn_t *conn,
                    http_request_t *request, http_response_t *response,
@@ -758,6 +869,11 @@ raop_handler_setup(raop_conn_t *conn,
     const char *data = NULL;
     int data_len = 0;
     data = http_request_get_data(request, &data_len);
+
+    if (conn->sdp && http_request_get_header(request, "Transport")) {
+        raop_handler_setup_legacy(conn, request, response, response_data, response_datalen);
+        return;
+    }
 
     if (raop->use_pin && !conn->pair_verified) {
         logger_log(raop->logger, LOGGER_ERR, "SETUP refused: client has not completed pin-authenticated pair-verify");

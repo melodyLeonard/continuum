@@ -11,16 +11,30 @@ Continuum turns any Android TV or Google TV into something that behaves like an 
 
 > Continuum is an independent project. It is not affiliated with or endorsed by Apple or Google. AirPlay, Apple TV, iPhone, iPad and Mac are trademarks of Apple Inc.; Android TV and Google TV are trademarks of Google LLC.
 
-## Set it up (about 10 minutes, no technical knowledge needed)
+## Remote gestures
+
+Open the [remote project](remote/TVRemote.xcodeproj) in Xcode, choose your signing team and run it on an iPhone, iPad or Mac. On the same Wi-Fi network, select **Choose a TV**, pick your TV and enter its pairing code. Drag the window edges to resize Continuum Remote on Mac.
+
+| On the touch surface | Result |
+| --- | --- |
+| Tap or click | Select the highlighted item |
+| Hold still, then release | Hold Select for actions supported by the current app |
+| Swipe left, right, up or down | Move focus in that direction |
+| Drag farther | Move through several items along the first axis of movement |
+| Flick and release | Continue for up to three more steps |
+
+On iPhone, use the volume buttons for TV volume. On Mac, use the arrow keys to navigate, Return to select, Escape or Delete to go back, H for Home and Space for play or pause. Use = and − for volume and M for mute.
+
+## Set up the TV
 
 **You need:**
 - An Android TV or Google TV (Sony, TCL, Hisense, Philips, Chromecast with Google TV and so on).
 - A Mac (or a Linux computer) on the **same Wi-Fi** as the TV.
 - The TV remote.
 
-### Step 1: Unlock the TV's developer settings (one time only)
+### Step 1. Enable developer settings
 
-This lets your computer install Continuum on the TV. It doesn't void any warranty and can be switched off again later.
+This lets your computer install Continuum on the TV. You can turn debugging off after setup.
 
 1. On the TV, open **Settings → System → About**.
 2. Scroll down to **Android TV OS build**. Select it and press **OK** on your remote **7 times**, until a message says *"You are now a developer"*.
@@ -32,23 +46,22 @@ This lets your computer install Continuum on the TV. It doesn't void any warrant
 
 ![Developer options with USB debugging highlighted](docs/images/02-tv-usb-debugging.jpg)
 
-### Step 2: Run the installer on your Mac
+### Step 2. Build and install
 
-1. On your Mac, press **Command (⌘) + Space**, type **Terminal**, and press **Return**. A window with text opens.
-2. Copy this line, paste it into that window, and press **Return**:
+From the repository root, use Gradle 8.7, JDK 17, Android SDK 34, NDK 26.1.10909125 and CMake 3.22.1. Set `ANDROID_HOME` to your SDK directory. A local build uses the Android debug key unless you configure a release keystore.
 
-   ```sh
-   curl -fsSL https://raw.githubusercontent.com/melodyLeonard/continuum/main/install.sh | bash
-   ```
+```sh
+(cd tv && gradle assembleDebug)
+bash install.sh --apk tv/app/build/outputs/apk/debug/app-debug.apk
+```
 
-3. Look at the TV. A box asks **"Allow USB debugging?"**. Tick **Always allow from this computer** and choose **Allow**.
-4. Wait for the installer to finish; it takes 1–2 minutes. If it asks whether to switch off some preinstalled apps, type **y** for yes or **n** for no and press **Return**. Either is fine, and it can be undone.
+If you have a [release](https://github.com/melodyLeonard/continuum/releases) with a `continuum-tv.apk` asset, run `bash install.sh` to fetch the latest release instead. Approve debugging on your TV for your computer. Decline optional app cleanup to keep your existing apps enabled.
 
 When you see **Done.**, everything is set up:
 
 ![Installer finished in Terminal](docs/images/03-installer-done.jpg)
 
-### Step 3: Enjoy it
+### Step 3. Connect a device
 
 Your TV now has the new home screen:
 
@@ -74,7 +87,7 @@ Your TV now has the new home screen:
 Run this in Terminal the same way:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/melodyLeonard/continuum/main/install.sh | bash -s uninstall
+bash install.sh uninstall
 ```
 
 It turns every app it switched off back on, puts back the TV's original home screen and screensaver, and removes Continuum.
@@ -108,6 +121,10 @@ adb shell am force-stop app.continuum.tv
 ```
 
 **Playing a video sent from an app.** Press **OK** or **Play/Pause** to pause, **left/right** to jump 10 seconds, **fast-forward/rewind** to jump 30 seconds, and **Back** to stop. The progress bar on your Mac or iPhone follows along.
+
+## Receiver updates
+
+The receiver now accepts legacy audio-only sessions from macOS Music. The home screen renders trailer previews in a separate window to reduce redraws. For troubleshooting, enable detailed receiver logs with `adb shell settings put global continuum_debug 1` and restart the receiver. Restore the default with `adb shell settings delete global continuum_debug` and restart it again.
 
 ## What works
 

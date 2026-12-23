@@ -160,7 +160,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) { g_vm = vm; return JNI_VE
 
 JNIEXPORT jint JNICALL
 Java_app_continuum_tv_AirPlayNative_start(JNIEnv *env, jclass clazz, jobject sink, jstring jname,
-                                          jbyteArray jhw, jstring jkeyfile, jint width, jint height, jint fps) {
+                                          jbyteArray jhw, jstring jkeyfile, jint width, jint height, jint fps, jint loglevel) {
     if (g_raop) return 0;
     g_sink = (*env)->NewGlobalRef(env, sink);
     jclass c = (*env)->GetObjectClass(env, sink);
@@ -193,8 +193,8 @@ Java_app_continuum_tv_AirPlayNative_start(JNIEnv *env, jclass clazz, jobject sin
     if (err || !g_dnssd) { LOGE("dnssd_init failed %d", err); goto fail; }
     /* UxPlay's feature set: mirroring + audio, FairPlay auth, AirPlay-2 pairing,
        plus bit 0 (video) and bit 4 (HTTP Live Streaming) so apps can send videos to play on the TV */
-    int on[] = {0,1,2,4,5,6,7,9,10,11,12,13,14,15,16,17,18,19,20,21,22,25,28,30};
-    int off[] = {3,8,23,24,26,27,29,31,42};
+    int on[] = {0,1,2,4,5,6,7,9,10,11,12,13,14,15,16,17,18,19,20,21,22,25,27,28,30};
+    int off[] = {3,8,23,24,26,29,31,42};
     for (unsigned i = 0; i < sizeof on / sizeof *on; i++) dnssd_set_airplay_features(g_dnssd, on[i], 1);
     for (unsigned i = 0; i < sizeof off / sizeof *off; i++) dnssd_set_airplay_features(g_dnssd, off[i], 0);
 
@@ -221,7 +221,7 @@ Java_app_continuum_tv_AirPlayNative_start(JNIEnv *env, jclass clazz, jobject sin
     g_raop = raop_init(&cb);
     if (!g_raop) { LOGE("raop_init failed"); goto fail; }
     raop_set_log_callback(g_raop, cb_log, NULL);
-    raop_set_log_level(g_raop, 6);
+    raop_set_log_level(g_raop, loglevel);
     LOGI("step: raop_init2 %s %s", mac, keyfile);
     if (raop_init2(g_raop, 1, mac, keyfile)) { LOGE("raop_init2 failed"); goto fail; }
     raop_set_plist(g_raop, "width", width);
