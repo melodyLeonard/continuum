@@ -1,7 +1,7 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:width="320dp" android:height="180dp">
         <shape android:shape="rectangle">
-            <gradient android:startColor="#151934" android:endColor="#070A20" android:angle="270"/>
+            <solid android:color="#183447"/>
         </shape>
     </item>
     <item android:width="180dp" android:height="180dp" android:gravity="center" android:drawable="@drawable/continuum_icon"/>
