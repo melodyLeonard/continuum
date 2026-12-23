@@ -1,7 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="320dp" android:height="180dp" android:viewportWidth="320" android:viewportHeight="180">
-    <path android:fillColor="#15151A" android:pathData="M0,0h320v180h-320z" />
-    <path android:fillColor="#E8E8EC" android:pathData="M100,62h120a10,10 0,0 1,10 10v48a10,10 0,0 1,-10 10h-120a10,10 0,0 1,-10 -10v-48a10,10 0,0 1,10 -10z" />
-    <path android:fillColor="#15151A" android:pathData="M112,74h40a6,6 0,0 1,6 6v32a6,6 0,0 1,-6 6h-40a6,6 0,0 1,-6 -6v-32a6,6 0,0 1,6 -6z" />
-</vector>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="320dp" android:height="180dp">
+        <shape android:shape="rectangle">
+            <gradient android:startColor="#151934" android:endColor="#070A20" android:angle="270"/>
+        </shape>
+    </item>
+    <item android:width="180dp" android:height="180dp" android:gravity="center" android:drawable="@drawable/continuum_icon"/>
+</layer-list>

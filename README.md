@@ -1,3 +1,5 @@
+<img src="Artwork/AppIcon.png" width="104" alt="">
+
 # Continuum
 
 **Make an Android / Google TV feel like part of the Apple ecosystem.**

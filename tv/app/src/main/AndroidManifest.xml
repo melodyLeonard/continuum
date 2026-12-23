@@ -20,7 +20,7 @@
     </queries>
     <application android:usesCleartextTraffic="true"
         android:label="Home"
-        android:icon="@drawable/banner"
+        android:icon="@drawable/continuum_icon"
         android:banner="@drawable/banner"
         android:theme="@style/Theme.Home">
         <activity
