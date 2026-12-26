@@ -77,10 +77,10 @@ struct TouchSurface: View {
                         .transition(.opacity)
                 }
 
-                if !tv.connected {
+                if !tv.connected && !tv.suggestPairing {
                     VStack(spacing: 14) {
                         ProgressView().controlSize(.large).tint(.gray)
-                        Text(tv.needsCode ? "ENTER CODE ON SCREEN" : "SEARCHING…")
+                        Text(tv.needsCode ? "Enter the TV code" : "Searching…")
                             .font(.system(size: 13, weight: .semibold)).tracking(1)
                             .foregroundStyle(Color.white.opacity(0.35))
                     }
@@ -98,6 +98,14 @@ struct TouchSurface: View {
                     .onEnded { v in ended(v) }
             )
             .frame(width: geo.size.width, height: geo.size.height)
+            .overlay {
+                if tv.suggestPairing {
+                    VStack(spacing: 12) {
+                        Text("TV closed the connection").font(.subheadline)
+                        Button("Pair again") { tv.repair() }.buttonStyle(.borderedProminent)
+                    }
+                }
+            }
         }
     }
 
@@ -187,31 +195,61 @@ final class VolumeButtons: ObservableObject {
     let volumeView = MPVolumeView(frame: CGRect(x: -100, y: -100, width: 1, height: 1))
     var onPress: ((Bool) -> Void)?
     private var obs: NSKeyValueObservation?
-    private var ignoreNext = false
-    private let mid: Float = 0.5
+    private var restoreTarget: Float?
+    private var original: Float = 0
+    private var generation = 0
+    private var active = false
 
-    func start() {
-        guard obs == nil else { return }
-        let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.ambient, options: [.mixWithOthers])
-        try? s.setActive(true)
-        obs = s.observe(\.outputVolume, options: [.new, .old]) { [weak self] _, ch in
-            guard let self, let new = ch.newValue, let old = ch.oldValue else { return }
-            DispatchQueue.main.async {
-                if self.ignoreNext { self.ignoreNext = false; return }
-                if new != old { self.onPress?(new > old) }
-                self.recenter()
-            }
+    func setEnabled(_ enabled: Bool) {
+        let session = AVAudioSession.sharedInstance()
+        if !enabled {
+            guard active else { return }
+            active = false
+            let wasObserving = obs != nil
+            generation += 1
+            obs?.invalidate()
+            obs = nil
+            restoreTarget = nil
+            if wasObserving && abs(session.outputVolume - original) > 0.001 { setVolume(original) }
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.recenter() }
+        guard !active else { return }
+        do {
+            try session.setCategory(.ambient)
+            try session.setActive(true)
+        } catch { return }
+        active = true
+        let token = generation
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, self.active, self.generation == token else { return }
+            self.observe(session, token: token)
+        }
     }
 
-    /// Keep the phone's own volume in the middle so both buttons always register.
-    private func recenter() {
-        guard let slider = volumeView.subviews.compactMap({ $0 as? UISlider }).first,
-              abs(slider.value - mid) > 0.1 else { return }
-        ignoreNext = true
-        slider.value = mid
+    private func observe(_ session: AVAudioSession, token: Int) {
+        original = session.outputVolume
+        let baseline = min(max(original, 0.0625), 0.9375)
+        obs = session.observe(\.outputVolume, options: [.new, .old]) { [weak self] _, change in
+            guard let new = change.newValue, let old = change.oldValue, new != old else { return }
+            DispatchQueue.main.async {
+                guard let self, self.generation == token else { return }
+                if let expected = self.restoreTarget, abs(new - expected) < 0.01 {
+                    self.restoreTarget = nil
+                    return
+                }
+                self.onPress?(new > old)
+                self.setVolume(baseline)
+            }
+        }
+        if baseline != original { setVolume(baseline) }
+    }
+
+    private func setVolume(_ value: Float) {
+        guard let slider = volumeView.subviews.compactMap({ $0 as? UISlider }).first else { return }
+        restoreTarget = value
+        slider.setValue(value, animated: false)
+        slider.sendActions(for: .touchUpInside)
     }
 }
 #endif
@@ -222,22 +260,30 @@ struct RemoteView: View {
     @EnvironmentObject var tv: TVController
     @State private var showSettings = false
     #if os(iOS)
+    @Environment(\.scenePhase) private var phase
     @StateObject private var volume = VolumeButtons()
+    private var handlesVolume: Bool {
+        phase == .active && tv.connected && !showSettings && !tv.needsCode
+    }
     #endif
 
     var body: some View {
         GeometryReader { geo in
-            let w = min(geo.size.width, 500)
+            let w = min(geo.size.width, 500, max(280, geo.size.height * 0.78))
+            let gap: CGFloat = geo.size.height < 560 ? 8 : 18
             VStack(spacing: 0) {
                 topBar(width: w)
                     .padding(.top, 8)
                 TouchSurface()
-                    .padding(.top, 26)
+                    .padding(.top, gap)
+                volumeBar
+                    .padding(.top, gap)
                 bottomBar(width: w)
-                    .padding(.top, 28)
-                    .padding(.bottom, 18)
+                    .padding(.top, gap)
+                    .padding(.bottom, gap)
             }
             .padding(.horizontal, 18)
+            .frame(width: w)
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .background(Color.black.ignoresSafeArea())
@@ -245,8 +291,10 @@ struct RemoteView: View {
         .background(HiddenVolumeView(view: volume.volumeView).frame(width: 1, height: 1))
         .onAppear {
             volume.onPress = { up in tv.key(up ? .volUp : .volDown) }
-            volume.start()
+            volume.setEnabled(handlesVolume)
         }
+        .onChange(of: handlesVolume) { volume.setEnabled($0) }
+        .onDisappear { volume.setEnabled(false) }
         #endif
         #if os(macOS)
         .background(keyboardShortcuts)
@@ -260,7 +308,8 @@ struct RemoteView: View {
     private func topBar(width: CGFloat) -> some View {
         let small = min(80, (width - 36) * 0.21)
         return HStack(spacing: 0) {
-            CircleKey(symbol: "speaker.slash", size: small, dim: true) { tv.key(.mute) }
+            CircleKey(symbol: "speaker.slash", size: small, dim: false) { tv.key(.mute) }
+                .accessibilityLabel(tv.volume?.muted == true ? "Unmute TV" : "Mute TV")
             Spacer(minLength: 12)
             Button { showSettings = true } label: {
                 HStack(spacing: 10) {
@@ -282,6 +331,44 @@ struct RemoteView: View {
             .buttonStyle(PressStyle())
             Spacer(minLength: 12)
             CircleKey(symbol: "power", size: small, weight: .medium, dim: true) { tv.key(.power) }
+        }
+    }
+
+    private var volumeBar: some View {
+        HStack(spacing: 0) {
+            volumeButton(.volDown)
+            HStack(spacing: 8) {
+                Image(systemName: tv.volume?.muted == true ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                Text(tv.volume.map { $0.muted ? "Muted" : "\($0.level) / \($0.maximum)" } ?? "Volume")
+                    .monospacedDigit()
+            }
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.75))
+            .frame(width: 122)
+            .accessibilityElement(children: .combine)
+            volumeButton(.volUp)
+        }
+        .background(Capsule().fill(keyFill))
+        .overlay(Capsule().stroke(keyStroke, lineWidth: 1).allowsHitTesting(false))
+        .disabled(!tv.connected)
+        .opacity(tv.connected ? 1 : 0.55)
+    }
+
+    @ViewBuilder
+    private func volumeButton(_ key: Key) -> some View {
+        let button = Button { tv.key(key) } label: {
+            Image(systemName: key == .volUp ? "plus" : "minus")
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(key == .volUp ? "TV volume up" : "TV volume down")
+        if #available(iOS 17, macOS 14, *) {
+            button.buttonRepeatBehavior(.enabled)
+        } else {
+            button
         }
     }
 
@@ -363,7 +450,7 @@ struct SettingsView: View {
                     HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Looking for TVs…").font(.footnote).foregroundStyle(.secondary) }
                 }
                 ForEach(finder.tvs) { t in
-                    Button { tv.choose(name: t.name, host: t.host) } label: {
+                    Button { dismiss(); tv.choose(name: t.name, host: t.host) } label: {
                         HStack {
                             Image(systemName: "tv")
                             Text(t.name)

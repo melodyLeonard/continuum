@@ -36,8 +36,7 @@ final class TVDiscovery: ObservableObject {
                 switch st {
                 case .ready:
                     if case let .hostPort(host, _) = c.currentPath?.remoteEndpoint {
-                        var h = "\(host)"
-                        if let pct = h.firstIndex(of: "%") { h = String(h[..<pct]) }   // drop IPv6 zone
+                        let h = TVAddress.resolved("\(host)")
                         DispatchQueue.main.async {
                             if !self.tvs.contains(where: { $0.id == name }) {
                                 self.tvs.append(Found(id: name, name: name, host: h))

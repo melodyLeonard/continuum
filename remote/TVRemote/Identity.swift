@@ -5,16 +5,34 @@ import Security
 /// The TV remembers paired remotes by certificate, so a key shared by every copy of the app
 /// would let anyone with the app control any TV that someone else had paired. Never ship one.
 enum ClientIdentity {
-    private static let label = "app.continuum.remote.client"
+    private static let legacyLabel = "app.continuum.remote.client"
+    private static var label = legacyLabel + ".unique"
+
+    static func distinctIdentity() -> SecIdentity? {
+        label = legacyLabel + ".unique"
+        return find() ?? create()
+    }
+
+    static func rememberPairing() {
+        UserDefaults.standard.set(label != legacyLabel, forKey: "useDistinctIdentity")
+    }
+
+    private static func existingOrNew() -> SecIdentity? {
+        if !UserDefaults.standard.bool(forKey: "useDistinctIdentity") {
+            label = legacyLabel
+            if let id = find() { return id }
+        }
+        return distinctIdentity()
+    }
 
     /// macOS: the modern (data-protection) keychain needs a properly signed app; fall back to the login keychain.
     private static var useDataProtection = true
 
     static func load() -> SecIdentity? {
-        if let id = find() ?? create() { return id }
+        if let id = existingOrNew() { return id }
         #if os(macOS)
         useDataProtection = false
-        return find() ?? create()
+        return existingOrNew()
         #else
         return nil
         #endif
@@ -80,7 +98,7 @@ enum ClientIdentity {
     private static func selfSigned(publicKeyPKCS1: Data, key: SecKey) -> Data? {
         let sha256RSA = seq(oid([0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B]), [0x05, 0x00])
         let rsaEnc = seq(oid([0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x01]), [0x05, 0x00])
-        let cn = "Continuum Remote"
+        let cn = "Continuum Remote " + UUID().uuidString
         let name = seq(tlv(0x31, seq(oid([0x55, 0x04, 0x03]), tlv(0x0C, Array(cn.utf8)))))
         var serial = [UInt8](repeating: 0, count: 16); _ = SecRandomCopyBytes(kSecRandomDefault, 16, &serial); serial[0] &= 0x7F
         let now = Date()

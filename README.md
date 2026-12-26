@@ -8,14 +8,22 @@ Continuum turns any Android TV or Google TV into something that behaves like an 
 
 - **AirPlay receiver.** Your TV appears in **Screen Mirroring** on your Mac, iPhone and iPad. You can mirror your screen, or use the TV as an **extended display** for your Mac, with sound.
 - **Apple TV–style home screen.** It shows a large preview of the selected app (trailers for Netflix, Prime Video, YouTube, Apple TV and Spotify), a frosted dock and a live 4K screensaver (rainy rooms, koi ponds, jellyfish, fireplaces…).
-- **A remote for iPhone and Mac.** It has a touch surface like Apple's Remote app, uses your phone's volume buttons and finds your TV automatically.
+- **A remote for iPhone, iPad and Mac.** Find nearby TVs automatically, navigate with the touch surface and control volume with the on-screen rocker.
 - **Optional clean-up.** It can disable preinstalled apps you don't use. Every change can be undone.
 
 > Continuum is an independent project. It is not affiliated with or endorsed by Apple or Google. AirPlay, Apple TV, iPhone, iPad and Mac are trademarks of Apple Inc.; Android TV and Google TV are trademarks of Google LLC.
 
-## Remote gestures
+## Set up the remote
 
-Open the [remote project](remote/TVRemote.xcodeproj) in Xcode, choose your signing team and run it on an iPhone, iPad or Mac. On the same Wi-Fi network, select **Choose a TV**, pick your TV and enter its pairing code. Drag the window edges to resize Continuum Remote on Mac.
+Open the [remote project](remote/TVRemote.xcodeproj) in Xcode, choose your signing team and run it on an iPhone, iPad or Mac. Connect the TV and remote to the same Wi-Fi network. Select **Choose a TV**, pick your TV and enter the six-character code shown on the TV. Pair each device separately.
+
+### Reconnect to a saved TV
+
+Continuum retries the saved TV when you reopen the remote or Wi-Fi returns. If it stays on **Searching…**, open **Choose a TV** and select the TV again to refresh its address. If discovery fails, enter the TV’s current IP address and tap **Reconnect**.
+
+If the TV repeatedly closes the connection, tap **Pair again** on the touch surface or in settings. Enter the new code on the affected device. Reopening the remote on iPad has been tested. Simultaneous iPhone and iPad control remains unverified.
+
+### Touch surface
 
 | On the touch surface | Result |
 | --- | --- |
@@ -25,7 +33,15 @@ Open the [remote project](remote/TVRemote.xcodeproj) in Xcode, choose your signi
 | Drag farther | Move through several items along the first axis of movement |
 | Flick and release | Continue for up to three more steps |
 
-On iPhone, use the volume buttons for TV volume. On Mac, use the arrow keys to navigate, Return to select, Escape or Delete to go back, H for Home and Space for play or pause. Use = and − for volume and M for mute.
+### TV volume
+
+Tap **−** or **+** below the touch surface to change TV volume. Hold either button to repeat on iOS or iPadOS 17 and macOS 14 or later. Tap the speaker button at the top left to mute or unmute. The center of the rocker shows the volume or mute state when the TV reports it.
+
+On iPhone and iPad, you can also use the physical volume buttons while the remote is connected and active. The app observes changes in media volume and tries to restore the device's previous level. At minimum or maximum, it moves the level one step inward while active. Audio routes that don't report volume changes can prevent detection. Use the on-screen buttons in that case.
+
+### Mac shortcuts
+
+Drag the window edges to resize the remote. Use the arrow keys to navigate, Return to select, Escape or Delete to go back, H for Home and Space for play or pause. Use = and − for volume and M for mute.
 
 ## Set up the TV
 
@@ -81,7 +97,7 @@ Your TV now has the new home screen:
 - **iPhone or iPad:** open **Control Centre** (swipe down from the top-right corner) → **Screen Mirroring** → your TV.
 - **Android phone:** use the **Cast** button in apps like YouTube, or **Quick Settings → Screen Cast**. Google TV has this built in.
 - **Screensaver:** when the TV is idle, it plays relaxing 4K scenes (rainy rooms, koi ponds, jellyfish, fireplaces) with the time and date. They download to the TV by themselves over Wi-Fi in the first few minutes.
-- **Remote on your iPhone, iPad or Mac:** install **Continuum** from the App Store (coming soon), open it, choose your TV from the list, and type the code shown on the TV.
+- **Remote on your iPhone, iPad or Mac:** follow the [remote setup instructions](#set-up-the-remote) to build and pair the app.
 - **Mirroring colours:** if the colours look slightly off while mirroring, press **OK** on the remote to cycle through the colour modes. The TV remembers the one you choose.
 
 ### Undo everything
@@ -135,8 +151,8 @@ The receiver now accepts legacy audio-only sessions from macOS Music. The home s
 | Mirror a Mac, iPhone or iPad to the TV | ✅ |
 | Use the TV as an extended display for a Mac (1080p) | ✅ |
 | Sound while mirroring | ✅ |
-| Control the TV from iPhone / Mac (touch surface, volume buttons, keyboard on Mac) | ✅ |
-| Remote connects almost immediately when opened | ✅ |
+| Control the TV from iPhone, iPad or Mac with touch and volume controls | ✅ |
+| Retry the saved TV connection when the remote opens | ✅ |
 | Live 4K screensaver videos (starter set downloads automatically; add your own with `--wallpapers DIR`) | ✅ |
 | Cast from an Android phone | ✅ via Google Cast, which is built into Google TV |
 | "AirPlay video" from inside apps (Safari, QuickTime, YouTube): the TV streams the video itself at full quality; the sender's controls and the TV remote both work | 🧪 new, being tested |
@@ -172,6 +188,7 @@ This is a multiplatform SwiftUI app (iOS 16+, macOS 13+). It speaks Google's And
 
 - Each install creates its own RSA key and self-signed certificate in the Keychain. No key is shipped with the app.
 - TVs are found through Bonjour (`_androidtvremote2._tcp`).
+- Discovery preserves the network interface for link-local IPv6 addresses.
 
 Open `remote/TVRemote.xcodeproj` and choose your team under *Signing & Capabilities*. App Store submission notes are in [`docs/APP_STORE.md`](docs/APP_STORE.md).
 
